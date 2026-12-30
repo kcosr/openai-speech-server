@@ -123,8 +123,14 @@ export async function buildApp(config: Config, authenticator: Authenticator, reg
         const idleTimer = started ? setTimeout(() => streamAbort.abort(new Error("Stream idle timeout")), config.server.stream_idle_timeout_seconds * 1000) : undefined;
         let next: IteratorResult<Buffer>;
         try { next = await iterator.next(); } finally { if (idleTimer) clearTimeout(idleTimer); }
-        if (next.done) { if (signal.aborted) throw signal.reason; break; }
-        if (!started) { started = true; clearTimeout(firstByteTimer); reply.raw.setHeader("Content-Type", body.response_format === "pcm" ? `audio/pcm; rate=${model.sample_rate}; channels=${model.channels}; format=s16le` : "audio/wav"); }
+        if (next.done && signal.aborted) throw signal.reason;
+        if (!started) {
+          // A successful provider can finish without yielding any PCM samples.
+          reply.raw.setHeader("Content-Type", body.response_format === "pcm" ? `audio/pcm; rate=${model.sample_rate}; channels=${model.channels}; format=s16le` : "audio/wav");
+          started = true;
+          clearTimeout(firstByteTimer);
+        }
+        if (next.done) break;
         if (!reply.raw.write(next.value)) await waitForDrain(reply.raw, signal, config.server.stream_idle_timeout_seconds * 1000, streamAbort);
       }
       reply.raw.end(); return reply;

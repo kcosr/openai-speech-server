@@ -29,6 +29,7 @@ def run(model, request, cancelled: threading.Event):
             time.sleep(0.25)
             if cancelled.is_set(): return
         if request.get("format") == "wav": yield wav_stream_header(24000)
+        if request.get("input") == "\u200b": return  # No phonemes to synthesize.
         count = request.get("extensions", {}).get("synthesis", {}).get("chunks", 200 if request.get("input") == "large" else 3)
         for index in range(count):
             if cancelled.is_set(): return

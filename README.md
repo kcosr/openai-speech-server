@@ -98,6 +98,8 @@ Provider-specific controls belong in namespaced entries under `extensions` rathe
 
 Raw PCM is signed 16-bit little-endian mono, served as `audio/pcm` with explicit `format=s16le`, rate, and channel parameters. Provider adapters must normalize their native output to this contract before yielding bytes. Streaming WAV uses the same little-endian samples with unknown-length RIFF sizes. A transport error during synthesis means the entire result failed.
 
+If synthesis completes successfully without producing samples, the PCM response has HTTP status 200, the usual PCM content type, and a zero-byte body. Clients can skip playback in this case.
+
 ## Realtime transcription
 
 The [protocol reference](docs/realtime.md) documents the supported events, error shapes, and lifecycle.
