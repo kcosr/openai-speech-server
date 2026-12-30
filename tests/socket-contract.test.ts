@@ -31,6 +31,14 @@ describe("real socket streaming contract", () => {
   }
   const speech = (port: number, input: string) => fetch(`http://127.0.0.1:${port}/v1/audio/speech`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ model: "kokoro-local", voice: "af_heart", input, response_format: "pcm" }) });
 
+  it("preserves the PCM format when synthesis finishes without samples", async () => {
+    const { port } = await boot();
+    const response = await speech(port, "\u200b");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("audio/pcm; rate=24000; channels=1; format=s16le");
+    expect((await response.arrayBuffer()).byteLength).toBe(0);
+  });
+
   it("returns a JSON error before headers on first-byte timeout", async () => { const { port } = await boot({ request_timeout_seconds: 0.05 }); const response = await speech(port, "stall"); expect(response.status).toBe(504); expect((await response.json() as { error: { code: string } }).error.code).toBe("first_byte_timeout"); });
   it("aborts the transport on a mid-stream provider error", async () => { const { port, releaseFailure } = await boot(); const response = await speech(port, "fail"); expect(response.status).toBe(200); await releaseFailure(); await expect(response.arrayBuffer()).rejects.toThrow(); });
   it("recovers its replica reservation after worker process death", async () => { const { port, registry, releaseFailure } = await boot(); const runtime = registry.models.get("kokoro-local")!; const response = await speech(port, "crash"); expect(response.status).toBe(200); await releaseFailure(); await expect(response.arrayBuffer()).rejects.toThrow(); await expect.poll(() => runtime.provider.ready, { timeout: 3000 }).toBe(true); expect(runtime.provider.restartCount).toBeGreaterThan(0); expect(runtime.provider.inFlight).toBe(0); const followup = await speech(port, "hello"); expect(followup.status).toBe(200); expect((await followup.arrayBuffer()).byteLength).toBeGreaterThan(0); });
